@@ -5,6 +5,8 @@ import pandas as pd
 import requests
 import streamlit as st
 
+from lm_client import build_request, is_qwen35, read_result
+
 
 SYSTEM = """Ты — помощник бизнес-аналитика по первичному анализу данных.
 Отвечай на русском. Цель: помочь человеку выбрать направления анализа,
@@ -111,6 +113,10 @@ def main():
                 st.error(f"Не удалось подключиться: {exc}")
         models = st.session_state.get("models", [])
         model = st.selectbox("Модель", models) if models else st.text_input("ID модели из LM Studio")
+        no_thinking = False
+        if is_qwen35(model):
+            no_thinking = st.checkbox("Без Thinking", value=True)
+            st.caption("Для Qwen3.5 используется текстовый шаблон с отключёнными рассуждениями. Настройки модели в LM Studio не меняются.")
         st.caption("Загрузите Qwen в LM Studio и включите сервер в Developer.")
 
     uploaded = st.file_uploader("Excel или CSV, до 20 МБ", type=["xlsx", "csv"])
@@ -165,28 +171,20 @@ def main():
             return
         try:
             with st.spinner("Локальная модель готовит отчёт…"):
+                endpoint, payload = build_request(model, SYSTEM, content, no_thinking)
                 response = requests.post(
-                    f"{base}/chat/completions",
+                    f"{base}{endpoint}",
                     headers=headers,
-                    json={
-                        "model": model,
-                        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}],
-                        "temperature": 0.3,
-                        "max_tokens": 2400,
-                        "stream": False,
-                    },
+                    json=payload,
                     timeout=(10, 600),
                 )
                 response.raise_for_status()
                 result = response.json()
-                choice = result["choices"][0]
-                report = choice["message"].get("content") or ""
-                if not report.strip():
-                    st.error("Модель не вернула текст отчёта. Если включён Thinking, попробуйте отключить его для этого запроса.")
-                    return
+                report, truncated, usage = read_result(result)
                 st.session_state["report"] = report
                 st.session_state["report_source"] = uploaded.name
-                st.session_state["truncated"] = choice.get("finish_reason") == "length"
+                st.session_state["truncated"] = truncated
+                st.session_state["usage"] = usage
         except (requests.RequestException, ValueError, KeyError, IndexError) as exc:
             st.error(f"Не удалось получить анализ: {exc}. Проверьте сервер, модель и доступный контекст в LM Studio.")
 
