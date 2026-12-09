@@ -118,6 +118,11 @@ def main():
             no_thinking = st.checkbox("Без Thinking", value=True)
             st.caption("Для Qwen3.5 используется текстовый шаблон с отключёнными рассуждениями. Настройки модели в LM Studio не меняются.")
         st.caption("Загрузите Qwen в LM Studio и включите сервер в Developer.")
+        max_tokens = int(st.number_input(
+            "Лимит ответа, токенов", min_value=1000, max_value=6000,
+            value=4000, step=500,
+        ))
+        st.caption("Начните с 4000. Контекст LM Studio должен вмещать запрос и ответ вместе. Более длинный отчёт генерируется дольше.")
 
     uploaded = st.file_uploader("Excel или CSV, до 20 МБ", type=["xlsx", "csv"])
     if uploaded is None:
@@ -171,7 +176,7 @@ def main():
             return
         try:
             with st.spinner("Локальная модель готовит отчёт…"):
-                endpoint, payload = build_request(model, SYSTEM, content, no_thinking)
+                endpoint, payload = build_request(model, SYSTEM, content, no_thinking, max_tokens=max_tokens)
                 response = requests.post(
                     f"{base}{endpoint}",
                     headers=headers,
@@ -193,7 +198,7 @@ def main():
         st.subheader("Последний сформированный отчёт")
         st.caption(f"Источник: {st.session_state['report_source']}. При изменении файла, задачи или полей запустите анализ заново.")
         if st.session_state.get("truncated"):
-            st.warning("Достигнут лимит ответа: отчёт может быть неполным. Сузьте задачу или отключите Thinking.")
+            st.warning("Достигнут лимит ответа: отчёт может быть неполным. Увеличьте «Лимит ответа, токенов» в боковой панели и запустите анализ заново. Если включён Thinking, отключите его. Запрос и ответ должны помещаться в контекст LM Studio.")
         st.markdown(st.session_state["report"])
         st.download_button("Скачать отчёт (.txt)", st.session_state["report"], "analysis.txt", mime="text/plain")
 

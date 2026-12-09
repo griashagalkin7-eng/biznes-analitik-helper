@@ -7,7 +7,7 @@ def is_qwen35(model):
     return bool(re.search(r"qwen3[._-]?5", model, re.IGNORECASE))
 
 
-def build_request(model, system, content, no_thinking, max_tokens=2400):
+def build_request(model, system, content, no_thinking, max_tokens=4000):
     payload = {
         "model": model,
         "temperature": 0.3,
